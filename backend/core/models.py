@@ -93,6 +93,7 @@ class ContactMessage(models.Model):
         ABUSE = "abuse", "بلاغ عن محتوى أو مستخدم"
         ORDER = "order", "شكوى على طلب"
         SUGGESTION = "suggestion", "اقتراح"
+        PASSWORD = "password", "استعادة كلمة المرور"
         OTHER = "other", "أخرى"
 
     class Status(models.TextChoices):

@@ -157,10 +157,10 @@ class ContactMessageSerializer(serializers.ModelSerializer):
     class Meta:
         model = ContactMessage
         fields = [
-            "id", "name", "phone", "email", "kind", "kind_display", "order_ref", "message",
+            "id", "user", "name", "phone", "email", "kind", "kind_display", "order_ref", "message",
             "status", "status_display", "admin_note", "created_at", "resolved_at",
         ]
-        read_only_fields = ["status", "admin_note", "created_at", "resolved_at"]
+        read_only_fields = ["user", "status", "admin_note", "created_at", "resolved_at"]
 
     def validate_message(self, value):
         value = value.strip()

@@ -1,4 +1,5 @@
-from django.test import TestCase
+from django.core import mail
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from accounts.models import User
@@ -140,3 +141,73 @@ class SpecificAddressTests(TestCase):
         # Nobody else can see it
         self.assertEqual(client_for(self.w.customer).get(f"/api/purchase-orders/{order.pk}/").status_code, 404)
         self.assertEqual(client_for(self.w.customer).get(f"/api/addresses/{aid}/").status_code, 404)
+
+class PasswordResetTests(TestCase):
+    def setUp(self):
+        self.w = World()
+        self.c = APIClient()
+
+    def link_params(self, url):
+        uid, token = url.rstrip("/").split("/")[-2:]
+        return uid, token
+
+    def confirm(self, uid, token, password="Brand-New-Pass-77"):
+        return self.c.post("/api/auth/password-reset/confirm/", {"uid": uid, "token": token, "new_password": password}, format="json")
+
+    @override_settings(EMAIL_ENABLED=True, FRONTEND_URL="https://app.example")
+    def test_email_flow_resets_password_once_and_signs_out_other_devices(self):
+        old_refresh = self.c.post("/api/auth/login/", {"email": "customer@t.test", "password": PASSWORD}, format="json").data["refresh"]
+
+        r = self.c.post("/api/auth/password-reset/", {"email": " Customer@T.test "}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.data["channel"], "email")
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["customer@t.test"])
+        url = next(line for line in mail.outbox[0].body.splitlines() if line.startswith("https://app.example/reset-password/"))
+        uid, token = self.link_params(url)
+
+        self.assertEqual(self.confirm(uid, token, "123").status_code, 400)  # weak password, link still usable
+        r = self.confirm(uid, token)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.w.customer.refresh_from_db()
+        self.assertTrue(self.w.customer.check_password("Brand-New-Pass-77"))
+        # The link works only once, and the old session is signed out.
+        self.assertEqual(self.confirm(uid, token, "Another-Pass-88").status_code, 400)
+        self.assertEqual(self.c.post("/api/auth/refresh/", {"refresh": old_refresh}, format="json").status_code, 401)
+        self.assertEqual(self.c.post("/api/auth/login/", {"email": "customer@t.test", "password": "Brand-New-Pass-77"}, format="json").status_code, 200)
+
+    @override_settings(EMAIL_ENABLED=True)
+    def test_unknown_email_gets_the_same_answer_and_no_mail(self):
+        known = self.c.post("/api/auth/password-reset/", {"email": "customer@t.test"}, format="json")
+        unknown = self.c.post("/api/auth/password-reset/", {"email": "nobody@t.test"}, format="json")
+        self.assertEqual(unknown.status_code, 200)
+        self.assertEqual(known.data, unknown.data)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(self.c.post("/api/auth/password-reset/", {"email": "not-an-email"}, format="json").status_code, 400)
+
+    @override_settings(EMAIL_ENABLED=False)
+    def test_without_email_the_request_goes_to_the_admin(self):
+        from core.models import ContactMessage
+        r = self.c.post("/api/auth/password-reset/", {"email": "customer@t.test"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.data["channel"], "whatsapp")
+        self.assertIn("wa.me/", r.data["whatsapp_url"])
+        self.assertEqual(len(mail.outbox), 0)
+        msg = ContactMessage.objects.get(pk=r.data["id"])
+        self.assertEqual((msg.kind, msg.user), ("password", self.w.customer))
+        # The WhatsApp text doesn't reveal whether the account exists.
+        other = self.c.post("/api/auth/password-reset/", {"email": "nobody@t.test"}, format="json")
+        self.assertIsNone(ContactMessage.objects.get(pk=other.data["id"]).user)
+        self.assertEqual(r.data["whatsapp_url"].split("%23")[0], other.data["whatsapp_url"].split("%23")[0])
+
+        # Admin creates the link from the dashboard; using it closes the request.
+        self.assertEqual(client_for(self.w.customer2).post(f"/api/admin/users/{self.w.customer.pk}/reset_link/").status_code, 403)
+        link = client_for(self.w.admin).post(f"/api/admin/users/{self.w.customer.pk}/reset_link/")
+        self.assertEqual(link.status_code, 200, link.content)
+        self.assertEqual(self.confirm(*self.link_params(link.data["url"])).status_code, 200)
+        msg.refresh_from_db()
+        self.assertEqual(msg.status, "resolved")
+
+    def test_bad_links_are_rejected(self):
+        self.assertEqual(self.confirm("bm90LWEtdXNlcg", "nope").status_code, 400)
+        self.assertEqual(self.confirm("!!", "nope").status_code, 400)

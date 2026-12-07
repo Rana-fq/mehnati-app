@@ -60,6 +60,7 @@ const FIELD_NAMES: Record<string, string> = {
   category: 'التصنيف', city: 'المدينة', area: 'المنطقة', name: 'الاسم', image: 'الصورة', quantity: 'الكمية',
   items: 'العناصر', order: 'الطلب', rating: 'التقييم', details: 'العنوان', phone: 'الهاتف', status: 'الحالة',
   delta: 'الكمية', amount: 'المبلغ', date: 'التاريخ', unit: 'الوحدة', non_field_errors: '',
+  new_password: 'كلمة المرور الجديدة', old_password: 'كلمة المرور الحالية', token: '', uid: '',
 };
 
 export function errorMessage(data: any, status?: number): string {

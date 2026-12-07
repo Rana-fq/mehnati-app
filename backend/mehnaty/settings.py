@@ -204,6 +204,7 @@ REST_FRAMEWORK = {
         "auth": os.getenv("THROTTLE_AUTH", "20/min"),
         "ai": os.getenv("THROTTLE_AI", "30/min"),
         "contact": os.getenv("THROTTLE_CONTACT", "10/hour"),
+        "password_reset": os.getenv("THROTTLE_PASSWORD_RESET", "5/hour"),
     },
     "EXCEPTION_HANDLER": "core.exceptions.api_exception_handler",
 }
@@ -243,6 +244,27 @@ AI_TIMEOUT_SECONDS = float(os.getenv("AI_TIMEOUT_SECONDS", "30"))
 # Administrator's WhatsApp for the "contact the administrator" form (international format, digits only).
 # Accepts 00972..., +972... or 972...; reports open WhatsApp with the details pre-filled for this number.
 ADMIN_WHATSAPP = "".join(ch for ch in os.getenv("ADMIN_WHATSAPP", "972569228977") if ch.isdigit()).removeprefix("00")
+
+# Email, used for "forgot password" links. Without EMAIL_HOST no email is sent: the request goes to
+# the administrator (contact messages + WhatsApp), who creates the link from the admin dashboard.
+# Gmail: EMAIL_HOST=smtp.gmail.com, EMAIL_HOST_USER=<address>, EMAIL_HOST_PASSWORD=<16-character app password>.
+EMAIL_HOST = os.getenv("EMAIL_HOST", "")
+EMAIL_ENABLED = bool(EMAIL_HOST)
+EMAIL_BACKEND = os.getenv("EMAIL_BACKEND") or (
+    "django.core.mail.backends.smtp.EmailBackend" if EMAIL_ENABLED else "django.core.mail.backends.console.EmailBackend"
+)
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "").replace(" ", "")  # app passwords are often shown with spaces
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+EMAIL_TIMEOUT = 15
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL") or (f"مهنتي <{EMAIL_HOST_USER}>" if EMAIL_HOST_USER else "مهنتي <no-reply@mehnati.app>")
+PASSWORD_RESET_TIMEOUT = int(float(os.getenv("PASSWORD_RESET_HOURS", "2")) * 3600)
+# Web app address used in reset links: FRONTEND_URL, else the first non-local allowed origin.
+FRONTEND_URL = (os.getenv("FRONTEND_URL") or next(
+    (o for o in CORS_ALLOWED_ORIGINS if "localhost" not in o and "127.0.0.1" not in o),
+    CORS_ALLOWED_ORIGINS[0] if CORS_ALLOWED_ORIGINS else "http://localhost:8081",
+)).rstrip("/")
 
 # Shipping: the simulator is for tests/demo only and is never a real carrier.
 SHIPPING_SIMULATOR_ENABLED = env_bool("SHIPPING_SIMULATOR_ENABLED", False)

@@ -19,6 +19,8 @@ import SupplierScreen from './screens/public/SupplierScreen';
 import CategoriesScreen from './screens/public/CategoriesScreen';
 import LoginScreen from './screens/auth/LoginScreen';
 import RegisterScreen from './screens/auth/RegisterScreen';
+import ForgotPasswordScreen from './screens/auth/ForgotPasswordScreen';
+import ResetPasswordScreen from './screens/auth/ResetPasswordScreen';
 import CartScreen from './screens/cart/CartScreen';
 import AccountScreen from './screens/account/AccountScreen';
 import ProfileScreen from './screens/account/ProfileScreen';
@@ -99,6 +101,8 @@ export default function RootNavigator() {
       <Stack.Screen name="Supplier" component={SupplierScreen} options={{ title: 'صفحة المورد' }} />
       <Stack.Screen name="Login" component={LoginScreen} options={{ title: 'تسجيل الدخول', headerShown: false }} />
       <Stack.Screen name="Register" component={RegisterScreen} options={{ title: 'إنشاء حساب' }} />
+      <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} options={{ title: 'نسيت كلمة المرور', headerShown: false }} />
+      <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} options={{ title: 'كلمة مرور جديدة', headerShown: false }} />
       <Stack.Screen name="Profile" component={ProfileScreen} options={{ title: 'بياناتي' }} />
       <Stack.Screen name="Addresses" component={AddressesScreen} options={{ title: 'عناويني' }} />
       <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ title: 'الإشعارات' }} />

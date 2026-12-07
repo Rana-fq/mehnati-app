@@ -58,6 +58,8 @@ api = [
     path("auth/logout/", acc.LogoutView.as_view()),
     path("auth/me/", acc.MeView.as_view()),
     path("auth/change-password/", acc.ChangePasswordView.as_view()),
+    path("auth/password-reset/", acc.PasswordResetRequestView.as_view()),
+    path("auth/password-reset/confirm/", acc.PasswordResetConfirmView.as_view()),
     path("cities/", acc.CityListView.as_view()),
     path("contact-admin/", core.ContactAdminView.as_view()),
     path("my/business/", cat.MyBusinessView.as_view()),

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Linking, View } from 'react-native';
+import { Linking, Platform, Share, View } from 'react-native';
 import { api, ApiError, SERVER_URL } from '../../api/client';
 import { Paged } from '../../api/types';
 import { StatTile } from '../../charts';
@@ -37,8 +37,57 @@ function Indicators() {
   );
 }
 
+const wa = (phone: string) => `https://wa.me/${phone.replace(/\D/g, '').replace(/^0/, '970')}`;
+
+type ResetLink = { url: string; valid_for: string; email: string; full_name: string; phone: string };
+
+/** Admin creates a one-time «choose a new password» link for a user and sends it (WhatsApp / copy / share). */
+function useResetLink() {
+  const toast = useToast();
+  const [link, setLink] = useState<ResetLink | null>(null);
+  const create = async (userId: number) => {
+    try {
+      setLink(await api<ResetLink>(`/admin/users/${userId}/reset_link/`, { method: 'POST', body: {} }));
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : 'تعذر إنشاء الرابط', 'error');
+    }
+  };
+  const text = link
+    ? `مرحبًا ${link.full_name || ''}، هذا رابط لتعيين كلمة مرور جديدة لحسابك في مهنتي (${link.email}). صالح لمدة ${link.valid_for} ولمرة واحدة:\n${link.url}`
+    : '';
+  const copy = async () => {
+    try {
+      if (Platform.OS === 'web' && navigator.clipboard) {
+        await navigator.clipboard.writeText(link!.url);
+        toast('تم نسخ الرابط.');
+      } else {
+        await Share.share({ message: text });
+      }
+    } catch {
+      toast('تعذر النسخ. حدّد الرابط وانسخه يدويًا.', 'error');
+    }
+  };
+  const panel = link ? (
+    <Card style={{ borderColor: colors.gold, borderWidth: 1.5 }}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <T weight="bold">رابط استعادة كلمة المرور</T>
+        <Button small variant="ghost" icon="close" title="إغلاق" onPress={() => setLink(null)} />
+      </Row>
+      <T size={13} color={colors.muted}>{link.full_name} · {link.email} · صالح لمدة {link.valid_for} ولمرة واحدة. أرسله لصاحب الحساب فقط.</T>
+      <T size={12} selectable style={{ writingDirection: 'ltr', textAlign: 'left' }}>{link.url}</T>
+      <Row wrap>
+        <Button small icon="logo-whatsapp" title={link.phone ? 'إرسال عبر واتساب' : 'مشاركة عبر واتساب'}
+          onPress={() => Linking.openURL(`${link.phone ? wa(link.phone) : 'https://wa.me/'}?text=${encodeURIComponent(text)}`)} />
+        <Button small variant="outline" icon={Platform.OS === 'web' ? 'copy-outline' : 'share-outline'} title={Platform.OS === 'web' ? 'نسخ الرابط' : 'مشاركة'} onPress={copy} />
+      </Row>
+    </Card>
+  ) : null;
+  return { create, panel };
+}
+
 function ContactMessages() {
   const toast = useToast();
+  const resetLink = useResetLink();
   const [status, setStatus] = useState('open');
   const { data, error, loading, reload } = useApi<Paged<any>>('/admin/contact-messages/', { status });
   const resolve = async (id: number) => {
@@ -51,10 +100,10 @@ function ContactMessages() {
       toast(e instanceof ApiError ? e.message : 'تعذر التحديث', 'error');
     }
   };
-  const wa = (phone: string) => `https://wa.me/${phone.replace(/\D/g, '').replace(/^0/, '970')}`;
   return (
     <>
       <Chips options={[{ value: 'open', label: 'جديدة' }, { value: 'resolved', label: 'معالجة' }]} value={status} onChange={(v) => v && setStatus(v)} />
+      {resetLink.panel}
       {loading && !data ? <Loading /> : error ? <ErrorView message={error} onRetry={reload} /> : !data?.results.length ? (
         <Empty icon="chatbubbles-outline" title="لا توجد رسائل" />
       ) : data.results.map((m) => (
@@ -65,9 +114,13 @@ function ContactMessages() {
           </Row>
           <T>{m.message}</T>
           <T size={12} color={colors.muted}>
-            {m.name}{m.phone ? ` · ${m.phone}` : ''}{m.email ? ` · ${m.email}` : ''}{m.order_ref ? ` · طلب #${m.order_ref}` : ''} · {dateText(m.created_at)}
+            {m.name}{m.phone ? ` · ${m.phone}` : ''}{m.email && m.email !== m.name ? ` · ${m.email}` : ''}{m.order_ref ? ` · طلب #${m.order_ref}` : ''} · {dateText(m.created_at)}
           </T>
+          {m.kind === 'password' && !m.user ? <Notice tone="warning" text="لا يوجد حساب فعّال بهذا البريد." /> : null}
           <Row wrap>
+            {m.kind === 'password' && m.user && m.status === 'open' ? (
+              <Button small icon="key-outline" title="إنشاء رابط استعادة" onPress={() => resetLink.create(m.user)} />
+            ) : null}
             {m.phone ? <Button small variant="outline" icon="logo-whatsapp" title="مراسلة المُبلِّغ" onPress={() => Linking.openURL(wa(m.phone))} /> : null}
             {m.status === 'open' ? <Button small title="تمت المعالجة" icon="checkmark-done-outline" onPress={() => resolve(m.id)} /> : null}
           </Row>
@@ -119,6 +172,7 @@ function Reports() {
 
 function Users() {
   const toast = useToast();
+  const resetLink = useResetLink();
   const [q, setQ] = useState('');
   const { data, loading, reload } = useApi<Paged<any>>('/admin/users/', { q });
   const profiles = useApi<any[]>('/admin/profiles/profiles/');
@@ -140,6 +194,7 @@ function Users() {
   return (
     <>
       <Field value={q} onChangeText={setQ} placeholder="ابحث بالبريد أو الاسم" />
+      {resetLink.panel}
       {loading && !data ? <Loading /> : data?.results.map((u) => (
         <Card key={u.id}>
           <Row style={{ justifyContent: 'space-between' }}>
@@ -147,6 +202,7 @@ function Users() {
               <T weight="semibold">{u.full_name}</T>
               <T size={12} color={colors.muted}>{u.email} · {u.roles.join('، ')}</T>
             </View>
+            {u.is_active ? <Button small variant="ghost" icon="key-outline" title="رابط كلمة المرور" onPress={() => resetLink.create(u.id)} /> : null}
             {u.is_staff ? <Badge text="مدير" tone="gold" /> : (
               <Button small variant={u.is_active ? 'outline' : 'primary'} title={u.is_active ? 'إيقاف' : 'تفعيل'} onPress={() => setActive(u)} />
             )}

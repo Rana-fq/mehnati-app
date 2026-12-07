@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
+import { Pressable } from 'react-native';
 import { ApiError } from '../../api/client';
 import { useAuth } from '../../auth';
 import { useToast } from '../../feedback';
-import { Button } from '../../ui';
+import { colors, space } from '../../theme';
+import { Button, T } from '../../ui';
 import { AuthLayout, FormError, IconField, SwitchLink } from './AuthLayout';
 
 export default function LoginScreen({ navigation }: any) {
@@ -45,6 +47,10 @@ export default function LoginScreen({ navigation }: any) {
         autoComplete="password" textContentType="password" returnKeyType="go" onSubmitEditing={submit}
         error={!!error && !password}
       />
+      <Pressable onPress={() => navigation.navigate('ForgotPassword')} accessibilityRole="link" hitSlop={8}
+        style={{ alignSelf: 'flex-start', marginTop: -space.xs }}>
+        <T weight="semibold" size={13} color={colors.primary}>نسيت كلمة المرور؟</T>
+      </Pressable>
       {error ? <FormError message={error} /> : null}
       <Button title="تسجيل الدخول" icon="log-in-outline" loading={busy} onPress={submit} />
       <SwitchLink question="ليس لديك حساب؟" action="أنشئ حسابًا جديدًا" onPress={() => navigation.replace('Register')} />
