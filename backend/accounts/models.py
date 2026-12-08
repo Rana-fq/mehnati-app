@@ -27,6 +27,9 @@ class User(AbstractUser):
     email = models.EmailField("البريد الإلكتروني", unique=True)
     full_name = models.CharField("الاسم الكامل", max_length=120)
     phone = models.CharField("رقم الهاتف (خاص)", max_length=30, blank=True)
+    
+    profile_image = models.ImageField("الصورة الشخصية", upload_to="profile_images/", blank=True, null=True)
+    
     city = models.ForeignKey("core.City", null=True, blank=True, on_delete=models.SET_NULL, verbose_name="المدينة")
 
     objects = MehnatyUserManager()
