@@ -58,7 +58,7 @@ class MeSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-       fields = [
+        fields = [
     "id", "email", "full_name", "phone", "city", "city_name", "roles", "is_staff",
     "business_profile_id", "supplier_profile_id", "date_joined", "profile_image",
 ]
