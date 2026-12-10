@@ -24,7 +24,7 @@ class CarrierError(Exception):
 
 
 class CreateResult:
-    def _init_(self, confirmed, external_reference="", tracking_number="", cost=None, estimated_arrival=None):
+    def __init__(self, confirmed, external_reference="", tracking_number="", cost=None, estimated_arrival=None):
         self.confirmed = confirmed
         self.external_reference = external_reference
         self.tracking_number = tracking_number
