@@ -8,7 +8,13 @@ is configured yet (no company/credentials were supplied), so only:
 To add a real carrier: subclass CarrierAdapter, implement the documented calls,
 register it in ADAPTERS, and set Carrier.integration to its key.
 """
+import json
+import os
+import urllib.error
+import urllib.parse
+import urllib.request
 import uuid
+from decimal import Decimal
 
 from django.conf import settings
 
@@ -65,7 +71,92 @@ class SimulatorAdapter(CarrierAdapter):
         return CreateResult(confirmed=True, external_reference=ref, tracking_number=ref)
 
 
-ADAPTERS = {a.key: a for a in (ManualAdapter(), SimulatorAdapter())}
+class BlitzAdapter(CarrierAdapter):
+    """Blitz delivery company (https://api.blitzlogis.de/integration/v1 for tests).
+
+    The API key is NEVER written in code. It is read from the environment
+    variable BLITZ_API_KEY (set it on the hosting service, e.g. Render).
+    Optional: BLITZ_BASE_URL to switch from the test to the production API.
+    """
+
+    key = "blitz"
+    capabilities = frozenset({"create"})
+    DEFAULT_BASE_URL = "https://api.blitzlogis.de/integration/v1"
+
+    def _base_url(self):
+        return os.environ.get("BLITZ_BASE_URL", self.DEFAULT_BASE_URL).rstrip("/")
+
+    def _request(self, method, path, payload=None):
+        api_key = os.environ.get("BLITZ_API_KEY", "").strip()
+        if not api_key:
+            raise CarrierError("ربط Blitz غير مفعّل بعد (المفتاح غير مضبوط).")
+        data = json.dumps(payload).encode("utf-8") if payload is not None else None
+        req = urllib.request.Request(
+            self._base_url() + path,
+            data=data,
+            method=method,
+            headers={
+                "X-Api-Key": api_key,
+                "Content-Type": "application/json",
+                "Accept-Language": "ar",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                return json.loads(resp.read().decode("utf-8") or "{}")
+        except urllib.error.HTTPError as e:
+            if e.code == 401:
+                raise CarrierError("مفتاح Blitz غير صحيح أو ملغي.")
+            if e.code == 400:
+                try:
+                    detail = json.loads(e.read().decode("utf-8")).get("errors", "")
+                except Exception:
+                    detail = ""
+                raise CarrierError(f"Blitz رفضت البيانات: {detail}"[:240])
+            raise CarrierError(f"تعذر الاتصال بشركة التوصيل (رمز {e.code}).")
+        except (urllib.error.URLError, TimeoutError, ValueError):
+            raise CarrierError("تعذر الاتصال بشركة التوصيل.")
+
+    def _find_village_id(self, area, city):
+        """Look the village up by name (area first, then city)."""
+        for name in (area, city):
+            name = (name or "").strip()
+            if not name:
+                continue
+            result = self._request("GET", "/villages?search=" + urllib.parse.quote(name))
+            villages = result.get("data") or []
+            if villages:
+                return villages[0]["id"]
+        raise CarrierError("لم نجد منطقة التسليم عند Blitz. تحقق من المدينة/المنطقة.")
+
+    def create_shipment(self, shipment, idempotency_key):
+        order = shipment.order
+        village_id = self._find_village_id(order.delivery_area, order.delivery_city)
+        address_line = " - ".join(
+            p.strip() for p in (order.delivery_address, order.delivery_landmark) if p and p.strip()
+        ) or "-"
+        payload = {
+            "externalReference": idempotency_key,
+            "receiverName": order.recipient_name,
+            "receiverPhone": order.recipient_phone,
+            "receiverAddress": {"villageId": village_id, "addressLine": address_line},
+            "cod": float(getattr(order, "total", 0) or 0),
+            "shipmentType": "COD",
+        }
+        result = self._request("POST", "/packages", payload)
+        barcode = result.get("barcode")
+        if not barcode:
+            raise CarrierError("ردّ Blitz غير مكتمل.")
+        cost = result.get("cost")
+        return CreateResult(
+            confirmed=True,
+            external_reference=barcode,
+            tracking_number=barcode,
+            cost=Decimal(str(cost)) if cost is not None else None,
+        )
+
+
+ADAPTERS = {a.key: a for a in (ManualAdapter(), SimulatorAdapter(), BlitzAdapter())}
 
 
 def get_adapter(carrier):
